@@ -1,0 +1,217 @@
+<Window x:Class="DuplicateFinder.GUI.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:DuplicateFinder.GUI"
+        Title="Duplicate File Finder" Height="780" Width="1100"
+        MinHeight="600" MinWidth="900"
+        Background="{StaticResource BackgroundBrush}"
+        WindowStartupLocation="CenterScreen">
+
+    <Grid Margin="6">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />   <!-- Areas 1 + 2 -->
+            <RowDefinition Height="Auto" />   <!-- Area 3: execution -->
+            <RowDefinition Height="*" />      <!-- Area 4: results -->
+            <RowDefinition Height="Auto" />   <!-- Action bar -->
+        </Grid.RowDefinitions>
+
+        <!-- ================= TOP: Area 1 (folders) + Area 2 (filters) ============ -->
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="2*" />
+                <ColumnDefinition Width="1*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ===== ÁREA 1: Fila de Pastas (Entrada) ===== -->
+            <Border Grid.Column="0" Style="{StaticResource PanelBorder}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="160" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Style="{StaticResource HeaderText}"
+                               Text="1 · Pastas a verificar" />
+
+                    <!-- Drag &amp; Drop enabled in code-behind via AllowDrop -->
+                    <ListBox x:Name="FoldersList" Grid.Row="1"
+                             AllowDrop="True"
+                             Drop="FoldersList_Drop"
+                             DragOver="FoldersList_DragOver"
+                             SelectionMode="Extended"
+                             BorderBrush="{StaticResource BorderBrushLight}"
+                             ToolTip="Arraste pastas do Explorer para cá, ou use Adicionar." />
+
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,8,0,0">
+                        <Button Content="Adicionar..." Click="AddFolder_Click" />
+                        <Button Content="Remover" Click="RemoveFolder_Click" />
+                        <Button Content="Limpar tudo" Click="ClearFolders_Click" />
+                        <TextBlock VerticalAlignment="Center" Margin="8,0,0,0"
+                                   Foreground="#6B7280"
+                                   Text="Dica: arraste &amp; solte pastas aqui." />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ===== ÁREA 2: Filtros (Configuração) ===== -->
+            <Border Grid.Column="1" Style="{StaticResource PanelBorder}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource HeaderText}" Text="2 · Filtros" />
+
+                    <TextBlock Text="Tamanho mínimo do arquivo" Margin="0,4,0,2" />
+                    <StackPanel Orientation="Horizontal">
+                        <TextBox x:Name="MinSizeBox" Width="90" Text="10"
+                                 VerticalContentAlignment="Center" Padding="4,2" />
+                        <ComboBox x:Name="MinSizeUnit" Width="70" Margin="6,0,0,0"
+                                  SelectedIndex="1">
+                            <ComboBoxItem Content="KB" />
+                            <ComboBoxItem Content="MB" />
+                            <ComboBoxItem Content="GB" />
+                        </ComboBox>
+                    </StackPanel>
+
+                    <TextBlock Text="Extensões (opcional)" Margin="0,12,0,2" />
+                    <TextBox x:Name="ExtensionsBox" Padding="4,2"
+                             VerticalContentAlignment="Center"
+                             ToolTip="Separadas por vírgula ou espaço. Ex.: *.mp4, *.mkv, mov" />
+                    <TextBlock Text="Vazio = todas as extensões."
+                               Foreground="#6B7280" FontSize="11" Margin="0,2,0,0" />
+
+                    <CheckBox x:Name="RecursiveCheck" Content="Incluir subpastas"
+                              IsChecked="True" Margin="0,12,0,0" />
+
+                    <!-- Cache de hashes (SQLite): reaproveita hashes de arquivos inalterados -->
+                    <StackPanel x:Name="CachePanel" Margin="0,12,0,0">
+                        <CheckBox x:Name="UseCacheCheck" Content="Usar cache de hashes"
+                                  IsChecked="True" />
+                        <DockPanel Margin="0,4,0,0"
+                                   IsEnabled="{Binding IsChecked, ElementName=UseCacheCheck}">
+                            <Button DockPanel.Dock="Right" Content="Limpar"
+                                    Click="ClearCache_Click"
+                                    MinWidth="0" Padding="8,2" Margin="4,0,0,0"
+                                    ToolTip="Apaga o arquivo de cache. A próxima varredura recalcula tudo." />
+                            <Button DockPanel.Dock="Right" Content="..."
+                                    Click="BrowseCache_Click"
+                                    MinWidth="0" Padding="8,2" Margin="4,0,0,0"
+                                    ToolTip="Escolher o arquivo do cache (.db)" />
+                            <TextBox x:Name="CachePathBox" Padding="4,2"
+                                     VerticalContentAlignment="Center"
+                                     ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                        </DockPanel>
+                        <TextBlock Text="Acelera novas varreduras: só arquivos novos ou alterados são lidos."
+                                   Foreground="#6B7280" FontSize="11" TextWrapping="Wrap"
+                                   Margin="0,2,0,0" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- ===== ÁREA 3: Execução ===== -->
+        <Border Grid.Row="1" Style="{StaticResource PanelBorder}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Row="0" Grid.Column="0">
+                    <TextBlock Style="{StaticResource HeaderText}" Text="3 · Execução" />
+                    <ProgressBar x:Name="Progress" Height="20" Minimum="0" Maximum="100" />
+                    <TextBlock x:Name="StatusText" Margin="0,6,0,0"
+                               Foreground="#374151" Text="Pronto." />
+                </StackPanel>
+
+                <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal"
+                            VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Button x:Name="ScanButton" Content="▶  Iniciar varredura"
+                            Click="Scan_Click" Background="{StaticResource AccentBrush}"
+                            Foreground="White" FontWeight="SemiBold" Padding="16,8" />
+                    <Button x:Name="CancelButton" Content="Cancelar"
+                            Click="Cancel_Click" IsEnabled="False"
+                            Foreground="{StaticResource DangerBrush}" Padding="16,8" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ===== ÁREA 4: Resultados (Resolução) ===== -->
+        <Border Grid.Row="2" Style="{StaticResource PanelBorder}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0" LastChildFill="False">
+                    <TextBlock Style="{StaticResource HeaderText}"
+                               Text="4 · Resultados" DockPanel.Dock="Left" />
+                    <TextBlock x:Name="SummaryText" DockPanel.Dock="Right"
+                               Foreground="#6B7280" />
+                </DockPanel>
+
+                <!-- Grouped visually by hash/size: each top node is a group. -->
+                <TreeView x:Name="ResultsTree" Grid.Row="1"
+                          BorderBrush="{StaticResource BorderBrushLight}"
+                          ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                    <TreeView.Resources>
+                        <!-- Implicit templates resolved by DataType at each tree level.
+                             Do NOT set TreeView.ItemTemplate explicitly, or the parent
+                             template would also be forced onto the file children. -->
+
+                        <!-- Group node (parent) -->
+                        <HierarchicalDataTemplate DataType="{x:Type local:DuplicateGroupViewModel}"
+                                                  ItemsSource="{Binding Files}">
+                            <StackPanel Orientation="Horizontal" Margin="0,3">
+                                <TextBlock Text="{Binding Header}" FontWeight="Bold"
+                                           Foreground="#1F2937" />
+                                <TextBlock Text="{Binding SelectionSummary}"
+                                           Foreground="{StaticResource AccentBrush}"
+                                           Margin="14,0,0,0" />
+                            </StackPanel>
+                        </HierarchicalDataTemplate>
+
+                        <!-- File row (children) -->
+                        <DataTemplate DataType="{x:Type local:DuplicateFileViewModel}">
+                            <StackPanel Orientation="Horizontal" Margin="0,2">
+                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                          VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <TextBlock Text="★" Foreground="#E0A800" FontSize="13"
+                                           VerticalAlignment="Center" Margin="0,0,6,0"
+                                           ToolTip="Sugerido manter (mais antigo)"
+                                           Visibility="{Binding IsSuggestedOriginal,
+                                               Converter={StaticResource BoolToVisibility}}" />
+                                <TextBlock Text="{Binding FileName}" FontWeight="SemiBold"
+                                           Foreground="#1F2937" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding DirectoryName}" Foreground="#6B7280"
+                                           Margin="10,0,0,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding LastModified, StringFormat=' · {0:g}'}"
+                                           Foreground="#9CA3AF" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </TreeView.Resources>
+                </TreeView>
+            </Grid>
+        </Border>
+
+        <!-- ===== Action bar ===== -->
+        <Border Grid.Row="3" Style="{StaticResource PanelBorder}">
+            <StackPanel Orientation="Horizontal">
+                <Button Content="Abrir local do arquivo" Click="OpenLocation_Click" />
+                <Button Content="Selecionar cópias exceto a mais antiga"
+                        Click="SelectAllButOldest_Click" />
+                <Button Content="Limpar seleção" Click="ClearSelection_Click" />
+                <Separator Width="1" Margin="8,0" Background="{StaticResource BorderBrushLight}" />
+                <Button x:Name="DeleteButton" Content="🗑  Deletar selecionados"
+                        Click="Delete_Click"
+                        Background="{StaticResource DangerBrush}" Foreground="White"
+                        FontWeight="SemiBold" Padding="16,8" />
+                <TextBlock x:Name="DeleteHint" VerticalAlignment="Center" Margin="10,0,0,0"
+                           Foreground="#6B7280" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>
